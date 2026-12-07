@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тайный Санта</title>
+<style>
+:root{--bg:#f4f7f4;--card:#fff;--ink:#20352b;--green:#176b4a;--muted:#66756c;--line:#dce7df}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:680px;margin:0 auto;padding:24px 16px 48px}.hero{text-align:center;padding:18px 0 12px}
+h1{font-size:clamp(30px,8vw,42px);margin:8px 0;color:var(--green)}p{line-height:1.5;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0;box-shadow:0 6px 24px #20352b0b}
+h2{font-size:20px;margin:0 0 12px}label{display:block;font-weight:600;margin:12px 0 6px}
+input,textarea{width:100%;padding:13px;border:1px solid #cbd9cf;border-radius:11px;font:inherit;background:#fff;color:var(--ink)}
+textarea{min-height:90px;resize:vertical}button{border:0;border-radius:12px;padding:13px 17px;background:var(--green);color:white;font:600 16px inherit;cursor:pointer;width:100%;margin-top:12px}
+button.secondary{background:#e8f1eb;color:var(--green)}button:disabled{opacity:.55}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}.hidden{display:none!important}.result{padding:12px;background:#edf6ef;border-radius:12px;overflow-wrap:anywhere;margin-top:12px}
+.small{font-size:13px}.status{min-height:24px;color:var(--green);font-weight:600}.danger{color:#a33}
+</style>
+</head>
+<body><main>
+<header class="hero"><div style="font-size:42px">🎁</div><h1>Тайный Санта</h1><p>Создайте комнату, пригласите друзей и проведите жеребьёвку.</p></header>
+<section class="card">
+<h2>Создать игру</h2>
+<label for="title">Название комнаты</label><input id="title" placeholder="Например, Новый год 2027">
+<button id="create">Создать комнату</button><div id="created" class="result hidden"></div>
+</section>
+<section class="card">
+<h2>Присоединиться</h2>
+<label for="code">Код комнаты</label><input id="code" placeholder="Код от организатора" autocomplete="off">
+<label for="name">Ваше имя</label><input id="name" placeholder="Как вас зовут?">
+<label for="wish">Виш-лист (можно изменить позже)</label><textarea id="wish" placeholder="Что вам хотелось бы получить?"></textarea>
+<button id="join">Вступить в игру</button><div id="joined" class="result hidden"></div>
+</section>
+<section class="card hidden" id="mycard">
+<h2>Моя игра</h2><div id="myinfo"></div>
+<label for="mywish">Мой виш-лист</label><textarea id="mywish"></textarea>
+<button class="secondary" id="savewish">Сохранить виш-лист</button>
+<div id="assignment" class="result hidden"></div>
+</section>
+<section class="card">
+<h2>Организатор</h2>
+<p class="small">Если вы создали комнату, используйте свой секретный код организатора. Не отправляйте его другим участникам.</p>
+<label for="admincode">Код организатора</label><input id="admincode" placeholder="Секретный код организатора">
+<button id="refresh" class="secondary">Проверить участников</button>
+<div id="adminstatus" class="result hidden"></div>
+<button id="draw" class="hidden">Провести жеребьёвку</button>
+</section>
+<p class="small">Совет: сохраните личную ссылку/код участника. При очистке данных браузера доступ к комнате может потеряться.</p>
+<div id="msg" class="status" role="status"></div>
+</main>
+<script>
+const SUPABASE_URL = "ВСТАВЬТЕ_URL_ПРОЕКТА";
+const SUPABASE_KEY = "ВСТАВЬТЕ_ANON_PUBLIC_KEY";
+const $ = id => document.getElementById(id);
+let playerToken = localStorage.getItem("ts_player_token") || "";
+let playerCode = localStorage.getItem("ts_player_code") || "";
+let adminToken = "";
+async function rpc(name,args){
+ if(SUPABASE_URL.startsWith("ВСТАВЬТЕ") || SUPABASE_KEY.startsWith("ВСТАВЬТЕ")) throw Error("Сначала вставьте URL проекта и anon/publishable key Supabase в index.html.");
+ const r=await fetch(SUPABASE_URL.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},body:JSON.stringify(args)});
+ const data=await r.json(); if(!r.ok) throw Error(data.message||data.details||"Ошибка Supabase"); return data;
+}
+function say(s,err=false){$("msg").textContent=s;$("msg").className="status"+(err?" danger":"")}
+function show(el){el.classList.remove("hidden")}
+$("create").onclick=async()=>{try{say("Создаём комнату…");const x=await rpc("ts_create_game",{p_title:$("title").value.trim()||"Тайный Санта"});adminToken=x.admin_token; $("admincode").value=adminToken; $("created").innerHTML="Код комнаты: <b>"+x.code+"</b><br>Код организатора: <b>"+adminToken+"</b><br><span class='small'>Сохраните оба кода. Участникам отправьте только код комнаты.</span>";show($("created"));$("code").value=x.code;say("Комната создана!");}catch(e){say(e.message,true)}};
+$("join").onclick=async()=>{try{say("Подключаемся…");const x=await rpc("ts_join_game",{p_code:$("code").value.trim(),p_name:$("name").value.trim(),p_wishlist:$("wish").value});playerToken=x.player_token;playerCode=$("code").value.trim().toUpperCase();localStorage.setItem("ts_player_token",playerToken);localStorage.setItem("ts_player_code",playerCode);$("joined").textContent="Вы присоединились! Ваш личный доступ сохранён на этом устройстве.";show($("joined"));await loadMe();say("Вы в игре!");}catch(e){say(e.message,true)}};
+async function loadMe(){if(!playerToken)return;try{const x=await rpc("ts_my_status",{p_player_token:playerToken});$("myinfo").textContent="Комната: "+x.title+" · Участник: "+x.name;$("mywish").value=x.wishlist||"";if(x.recipient_name){$("assignment").textContent="🎅 Вы дарите подарок: "+x.recipient_name+(x.recipient_wishlist?"\nВиш-лист: "+x.recipient_wishlist:"");show($("assignment"));}else{$("assignment").textContent="Жеребьёвка ещё не проведена.";show($("assignment"));}show($("mycard"));}catch(e){say(e.message,true)}}
+$("savewish").onclick=async()=>{try{await rpc("ts_update_wishlist",{p_player_token:playerToken,p_wishlist:$("mywish").value});say("Виш-лист сохранён.");}catch(e){say(e.message,true)}};
+$("refresh").onclick=async()=>{try{adminToken=$("admincode").value.trim();const x=await rpc("ts_admin_status",{p_admin_token:adminToken});$("adminstatus").textContent="Комната: "+x.title+" · Участников: "+x.players+" · Жеребьёвка: "+(x.drawn?"уже проведена":"ещё не проведена");show($("adminstatus"));$("draw").classList.toggle("hidden",x.drawn||x.players<2);say("Данные обновлены.");}catch(e){say(e.message,true)}};
+$("draw").onclick=async()=>{if(!confirm("Провести жеребьёвку? После этого новых участников добавить нельзя."))return;try{await rpc("ts_draw",{p_admin_token:$("admincode").value.trim()});say("Жеребьёвка проведена!");$("refresh").click();await loadMe();}catch(e){say(e.message,true)}};
+if(playerToken)loadMe();
+</script></body></html>
